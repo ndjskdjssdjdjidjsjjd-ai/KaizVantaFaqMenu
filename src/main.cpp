@@ -10,26 +10,24 @@
 
 using namespace geode::prelude;
 
-// ====================== SETTINGS ======================
+// ====================== GLOBALS ======================
 bool g_noclip = false;
 bool g_noOrbDeath = false;
 bool g_cheatIndicator = true;
-bool g_showFPS = false;
-bool g_showCPS = false;
-bool g_showAttempts = false;
-bool g_showNoclipDeaths = false;
 
 int g_noclipDeaths = 0;
-std::string g_currentBG = "Default";
 
-// ====================== MOD MENU ======================
+// ====================== SIMPLE WORKING MENU ======================
 class VantaMenu : public CCLayer {
-protected:
-    CCNode* m_panel = nullptr;
-    bool m_isDragging = false;
-    CCPoint m_touchOffset;
-
 public:
+    CCNode* m_panel = nullptr;
+    bool m_dragging = false;
+    CCPoint m_offset;
+
+    CCMenuItemToggler* m_noclipToggle = nullptr;
+    CCMenuItemToggler* m_orbToggle = nullptr;
+    CCMenuItemToggler* m_indicatorToggle = nullptr;
+
     static VantaMenu* create() {
         auto ret = new VantaMenu();
         if (ret && ret->init()) {
@@ -46,166 +44,123 @@ public:
         this->setTouchEnabled(true);
         this->setKeypadEnabled(true);
         this->setTouchMode(kCCTouchesOneByOne);
+        this->setTouchPriority(-1000);
 
         auto winSize = CCDirector::get()->getWinSize();
 
-        // === PANEL ===
+        // Panel
         m_panel = CCNode::create();
         m_panel->setPosition(winSize / 2);
         this->addChild(m_panel);
 
         auto bg = CCScale9Sprite::create("GJ_square02.png");
-        bg->setContentSize({380, 340});
+        bg->setContentSize({300, 220});
         m_panel->addChild(bg);
 
-        // Title (this area is used for dragging)
+        // Title
         auto title = CCLabelBMFont::create("Vanta Menu", "bigFont.fnt");
-        title->setScale(0.55f);
-        title->setPosition({0, 145});
-        title->setID("drag-area");
+        title->setScale(0.5f);
+        title->setPosition({0, 85});
         m_panel->addChild(title);
 
-        // Close button
-        auto closeBtn = CCMenuItemSpriteExtra::create(
+        // Close
+        auto close = CCMenuItemSpriteExtra::create(
             CCSprite::createWithSpriteFrameName("GJ_closeBtn_001.png"),
             this, menu_selector(VantaMenu::onClose)
         );
-        closeBtn->setPosition({165, 150});
+        close->setPosition({125, 90});
+        auto closeMenu = CCMenu::create(close, nullptr);
+        closeMenu->setPosition({0, 0});
+        m_panel->addChild(closeMenu);
 
-        auto topMenu = CCMenu::create(closeBtn, nullptr);
-        topMenu->setPosition({0, 0});
-        m_panel->addChild(topMenu);
-
-        // ========== LEFT TOGGLES ==========
-        createToggle("NoClip", &g_noclip, {-145, 100});
-        createToggle("No Orb Death", &g_noOrbDeath, {-145, 70});
-        createToggle("Cheat Indicator", &g_cheatIndicator, {-145, 40});
-
-        // ========== RIGHT TOGGLES ==========
-        createToggle("Show FPS", &g_showFPS, {20, 100});
-        createToggle("Show CPS", &g_showCPS, {20, 70});
-        createToggle("Show Attempts", &g_showAttempts, {20, 40});
-        createToggle("NoClip Deaths", &g_showNoclipDeaths, {20, 10});
-
-        // ========== BACKGROUND SECTION ==========
-        auto bgLabel = CCLabelBMFont::create("Background", "bigFont.fnt");
-        bgLabel->setScale(0.35f);
-        bgLabel->setPosition({0, -40});
-        m_panel->addChild(bgLabel);
-
-        createBGButton("Default", {-140, -80});
-        createBGButton("Summer", {-70, -80});
-        createBGButton("Winter", {0, -80});
-        createBGButton("Fire", {70, -80});
-        createBGButton("Spring", {140, -80});
-        createBGButton("Galaxy", {-70, -115});
-        createBGButton("Custom", {0, -115});
+        // ===== TOGGLES =====
+        m_noclipToggle = createToggle("NoClip", g_noclip, {0, 35});
+        m_orbToggle = createToggle("No Orb Death", g_noOrbDeath, {0, 0});
+        m_indicatorToggle = createToggle("Cheat Indicator", g_cheatIndicator, {0, -35});
 
         // Hint
-        auto hint = CCLabelBMFont::create("Hold title to drag", "chatFont.fnt");
-        hint->setScale(0.45f);
-        hint->setOpacity(140);
-        hint->setPosition({0, -150});
+        auto hint = CCLabelBMFont::create("Drag anywhere on the menu", "chatFont.fnt");
+        hint->setScale(0.4f);
+        hint->setOpacity(160);
+        hint->setPosition({0, -85});
         m_panel->addChild(hint);
 
         return true;
     }
 
-    void createToggle(const char* text, bool* value, CCPoint pos) {
-        auto label = CCLabelBMFont::create(text, "bigFont.fnt");
-        label->setScale(0.28f);
-        label->setAnchorPoint({0, 0.5f});
-        label->setPosition(pos);
+    CCMenuItemToggler* createToggle(const char* name, bool current, CCPoint pos) {
+        auto label = CCLabelBMFont::create(name, "bigFont.fnt");
+        label->setScale(0.35f);
+        label->setPosition({pos.x - 60, pos.y});
         m_panel->addChild(label);
 
-        auto offSpr = CCSprite::createWithSpriteFrameName("GJ_checkOff_001.png");
-        auto onSpr  = CCSprite::createWithSpriteFrameName("GJ_checkOn_001.png");
+        auto off = CCSprite::createWithSpriteFrameName("GJ_checkOff_001.png");
+        auto on  = CCSprite::createWithSpriteFrameName("GJ_checkOn_001.png");
 
-        auto toggler = CCMenuItemToggler::create(offSpr, onSpr, this, menu_selector(VantaMenu::onToggle));
-        toggler->setScale(0.55f);
-        toggler->setPosition({pos.x + 155, pos.y});
-        toggler->toggle(*value);
-        toggler->setUserData(value);
+        auto toggler = CCMenuItemToggler::create(off, on, this, menu_selector(VantaMenu::onToggle));
+        toggler->setScale(0.6f);
+        toggler->setPosition({pos.x + 80, pos.y});
+        toggler->toggle(current);
 
         auto menu = CCMenu::create(toggler, nullptr);
         menu->setPosition({0, 0});
         m_panel->addChild(menu);
-    }
 
-    void createBGButton(const char* name, CCPoint pos) {
-        auto btn = CCMenuItemSpriteExtra::create(
-            ButtonSprite::create(name, "bigFont.fnt", "GJ_button_04.png", 0.35f),
-            this, menu_selector(VantaMenu::onSelectBG)
-        );
-        btn->setPosition(pos);
-        btn->setUserObject(CCString::create(name));
-
-        auto menu = CCMenu::create(btn, nullptr);
-        menu->setPosition({0, 0});
-        m_panel->addChild(menu);
+        return toggler;
     }
 
     void onToggle(CCObject* sender) {
-        auto toggler = static_cast<CCMenuItemToggler*>(sender);
-        bool* ptr = reinterpret_cast<bool*>(toggler->getUserData());
-        if (ptr) {
-            *ptr = !(*ptr);
-        }
-    }
-
-    void onSelectBG(CCObject* sender) {
-        auto btn = static_cast<CCMenuItemSpriteExtra*>(sender);
-        auto name = static_cast<CCString*>(btn->getUserObject())->getCString();
-        g_currentBG = name;
-
-        Notification::create(fmt::format("Background set to: {}", name), NotificationIcon::Success)->show();
+        // Update the real values from the toggles
+        if (m_noclipToggle) g_noclip = m_noclipToggle->isToggled();
+        if (m_orbToggle) g_noOrbDeath = m_orbToggle->isToggled();
+        if (m_indicatorToggle) g_cheatIndicator = m_indicatorToggle->isToggled();
     }
 
     void onClose(CCObject*) {
+        // Force update values one last time
+        onToggle(nullptr);
         this->removeFromParentAndCleanup(true);
     }
 
     void keyBackClicked() override {
-        this->removeFromParentAndCleanup(true);
+        onClose(nullptr);
     }
 
-    // ========== DRAGGING (only from title area) ==========
-    bool ccTouchBegan(CCTouch* touch, CCEvent* event) override {
+    // ========== DRAGGING ==========
+    bool ccTouchBegan(CCTouch* touch, CCEvent*) override {
         auto pos = this->convertTouchToNodeSpace(touch);
-        auto panelPos = m_panel->getPosition();
+        auto p = m_panel->getPosition();
+        CCSize size = {300, 220};
 
-        // Only start dragging if touching near the title
-        if (pos.y > panelPos.y + 110 && pos.y < panelPos.y + 165 &&
-            pos.x > panelPos.x - 160 && pos.x < panelPos.x + 160)
+        if (pos.x > p.x - size.width/2 && pos.x < p.x + size.width/2 &&
+            pos.y > p.y - size.height/2 && pos.y < p.y + size.height/2)
         {
-            m_isDragging = true;
-            m_touchOffset = pos - panelPos;
+            m_dragging = true;
+            m_offset = pos - p;
             return true;
         }
         return false;
     }
 
-    void ccTouchMoved(CCTouch* touch, CCEvent* event) override {
-        if (!m_isDragging) return;
+    void ccTouchMoved(CCTouch* touch, CCEvent*) override {
+        if (!m_dragging) return;
         auto pos = this->convertTouchToNodeSpace(touch);
-        m_panel->setPosition(pos - m_touchOffset);
+        m_panel->setPosition(pos - m_offset);
     }
 
-    void ccTouchEnded(CCTouch* touch, CCEvent* event) override {
-        m_isDragging = false;
+    void ccTouchEnded(CCTouch*, CCEvent*) override {
+        m_dragging = false;
     }
 };
 
-// ====================== HELPER ======================
+// ====================== OPEN MENU ======================
 void openVantaMenu() {
-    if (auto scene = CCDirector::get()->getRunningScene()) {
-        if (auto menu = VantaMenu::create()) {
-            scene->addChild(menu, 9999);
-        }
+    if (auto menu = VantaMenu::create()) {
+        CCDirector::get()->getRunningScene()->addChild(menu, 9999);
     }
 }
 
-// ====================== MAIN MENU ======================
+// ====================== BUTTONS ======================
 class $modify(MyMenuLayer, MenuLayer) {
     bool init() {
         if (!MenuLayer::init()) return false;
@@ -216,40 +171,30 @@ class $modify(MyMenuLayer, MenuLayer) {
                 this, menu_selector(MyMenuLayer::onOpen)
             );
             btn->setScale(0.75f);
-
             auto menu = CCMenu::create(btn, nullptr);
             menu->setPosition({40, 40});
             this->addChild(menu, 100);
         }
         return true;
     }
-
-    void onOpen(CCObject*) {
-        openVantaMenu();
-    }
+    void onOpen(CCObject*) { openVantaMenu(); }
 };
 
-// ====================== PAUSE MENU ======================
 class $modify(MyPauseLayer, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
-
         if (!Mod::get()->getSettingValue<bool>("hide-menu-button")) {
             auto btn = CCMenuItemSpriteExtra::create(
                 CCSprite::createWithSpriteFrameName("GJ_optionsBtn_001.png"),
                 this, menu_selector(MyPauseLayer::onOpen)
             );
             btn->setScale(0.7f);
-
             auto menu = CCMenu::create(btn, nullptr);
             menu->setPosition({40, 40});
             this->addChild(menu, 100);
         }
     }
-
-    void onOpen(CCObject*) {
-        openVantaMenu();
-    }
+    void onOpen(CCObject*) { openVantaMenu(); }
 };
 
 // ====================== NOCLIP ======================
@@ -266,12 +211,10 @@ class $modify(PlayLayer) {
             g_noclipDeaths++;
             return;
         }
-
         if (g_noOrbDeath && object) {
             int id = object->m_objectID;
             if (id >= 36 && id <= 39) return;
         }
-
         PlayLayer::destroyPlayer(player, object);
     }
 
