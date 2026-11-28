@@ -7,11 +7,11 @@
 		"ios": "2.2091"
 	},
 	"id": "kaizx.vantamenu",
-	"name": "VantaMenuKaizXFaq",
-	"version": "v1.0.0",
+	"name": "KaizVantaFaqMenu",
+	"version": "v1.1.0",
 	"developer": "KaizXFaq",
-	"description": "Mod menu with custom backgrounds, NoClip, FPS, Speedhack and more.",
-	"tags": ["cheat", "utility", "customization"],
+	"description": "Mod menu with NoClip, Speedhack, Labels, FPS Changer and more.",
+	"tags": ["cheat", "utility"],
 	"dependencies": {
 		"geode.node-ids": ">=v1.24.0"
 	},
@@ -19,18 +19,8 @@
 		"hide-menu-button": {
 			"type": "bool",
 			"name": "Hide Menu Button",
+			"description": "Hides the floating button that opens the mod menu",
 			"default": false
-		},
-		"background-theme": {
-			"type": "string",
-			"name": "Background Theme",
-			"default": "Default",
-			"one-of": ["Default", "Summer", "Winter", "Fire", "Spring", "Cherry Blossom", "Galaxy", "Custom"]
-		},
-		"custom-bg-path": {
-			"type": "file",
-			"name": "Custom Background",
-			"filter": "*.png;*.jpg;*.jpeg;*.gif"
 		}
 	}
 }
