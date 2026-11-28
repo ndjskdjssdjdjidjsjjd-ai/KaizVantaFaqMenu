@@ -2,8 +2,12 @@
 #include <Geode/modify/MenuLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/PlayerObject.hpp>
+#include <Geode/modify/LevelInfoLayer.hpp>
 #include <Geode/binding/PlayLayer.hpp>
 #include <Geode/binding/PlayerObject.hpp>
+#include <Geode/binding/GameObject.hpp>
+#include <Geode/binding/LevelInfoLayer.hpp>
+#include <Geode/binding/GJGameLevel.hpp>
 
 using namespace geode::prelude;
 
@@ -11,6 +15,10 @@ using namespace geode::prelude;
 bool g_noclip = false;
 bool g_noOrbDeath = false;
 bool g_unlockIcons = false;
+bool g_cheatIndicator = true;
+bool g_autoSongDownload = false;
+bool g_copyLevel = false;
+
 float g_speed = 1.0f;
 int g_fps = 60;
 
@@ -21,8 +29,6 @@ bool g_showFPS = true;
 bool g_showAttempts = true;
 
 int g_noclipDeaths = 0;
-int g_totalClicks = 0;
-float g_cps = 0.f;
 
 // ====================== SIMPLE MOD MENU ======================
 class VantaMenu : public CCLayer {
@@ -47,14 +53,14 @@ public:
 
         // Background
         auto bg = CCScale9Sprite::create("GJ_square02.png");
-        bg->setContentSize({320, 280});
+        bg->setContentSize({340, 320});
         bg->setPosition(winSize / 2);
         this->addChild(bg);
 
         // Title
         auto title = CCLabelBMFont::create("Vanta Menu", "bigFont.fnt");
         title->setScale(0.55f);
-        title->setPosition({winSize.width/2, winSize.height/2 + 115});
+        title->setPosition({winSize.width/2, winSize.height/2 + 135});
         this->addChild(title);
 
         // Close button
@@ -62,7 +68,7 @@ public:
             CCSprite::createWithSpriteFrameName("GJ_closeBtn_001.png"),
             this, menu_selector(VantaMenu::onClose)
         );
-        closeBtn->setPosition({winSize.width/2 + 140, winSize.height/2 + 120});
+        closeBtn->setPosition({winSize.width/2 + 150, winSize.height/2 + 140});
 
         auto menu = CCMenu::create();
         menu->setPosition({0, 0});
@@ -70,37 +76,31 @@ public:
         this->addChild(menu);
 
         // ===== TOGGLES =====
-        float y = winSize.height/2 + 70;
-        float x = winSize.width/2 - 90;
+        float y = winSize.height/2 + 90;
+        float x = winSize.width/2 - 100;
 
-        createToggle("NoClip", &g_noclip, {x, y}); y -= 28;
-        createToggle("No Orb Death", &g_noOrbDeath, {x, y}); y -= 28;
-        createToggle("Unlock Icons", &g_unlockIcons, {x, y}); y -= 28;
+        createToggle("NoClip", &g_noclip, {x, y}); y -= 26;
+        createToggle("No Orb Death", &g_noOrbDeath, {x, y}); y -= 26;
+        createToggle("Unlock Icons", &g_unlockIcons, {x, y}); y -= 26;
+        createToggle("Cheat Indicator", &g_cheatIndicator, {x, y}); y -= 26;
+        createToggle("Auto Song Download", &g_autoSongDownload, {x, y}); y -= 26;
+        createToggle("Copy Level", &g_copyLevel, {x, y});
 
-        y = winSize.height/2 + 70;
-        x = winSize.width/2 + 30;
+        y = winSize.height/2 + 90;
+        x = winSize.width/2 + 40;
 
-        createToggle("Show FPS", &g_showFPS, {x, y}); y -= 28;
-        createToggle("Show CPS", &g_showCPS, {x, y}); y -= 28;
-        createToggle("Show Attempts", &g_showAttempts, {x, y}); y -= 28;
-        createToggle("NoClip Deaths", &g_showNoclipDeaths, {x, y}); y -= 28;
+        createToggle("Show FPS", &g_showFPS, {x, y}); y -= 26;
+        createToggle("Show CPS", &g_showCPS, {x, y}); y -= 26;
+        createToggle("Show Attempts", &g_showAttempts, {x, y}); y -= 26;
+        createToggle("NoClip Deaths", &g_showNoclipDeaths, {x, y}); y -= 26;
         createToggle("NoClip Accuracy", &g_showNoclipAccuracy, {x, y});
-
-        // Speed text
-        auto speedLabel = CCLabelBMFont::create(
-            fmt::format("Speed: {:.1f}x", g_speed).c_str(), "bigFont.fnt"
-        );
-        speedLabel->setScale(0.35f);
-        speedLabel->setPosition({winSize.width/2, winSize.height/2 - 90});
-        speedLabel->setTag(100);
-        this->addChild(speedLabel);
 
         return true;
     }
 
     void createToggle(const char* name, bool* value, CCPoint pos) {
         auto label = CCLabelBMFont::create(name, "bigFont.fnt");
-        label->setScale(0.32f);
+        label->setScale(0.30f);
         label->setAnchorPoint({0, 0.5f});
         label->setPosition(pos);
         this->addChild(label);
@@ -110,8 +110,8 @@ public:
             CCSprite::createWithSpriteFrameName("GJ_checkOn_001.png"),
             this, menu_selector(VantaMenu::onToggle)
         );
-        btn->setScale(0.6f);
-        btn->setPosition({pos.x + 140, pos.y});
+        btn->setScale(0.55f);
+        btn->setPosition({pos.x + 150, pos.y});
         btn->toggle(*value);
         btn->setUserData(value);
 
@@ -136,8 +136,8 @@ public:
     }
 };
 
-// ====================== MENU LAYER (floating button) ======================
-class $modify(MenuLayer) {
+// ====================== MENU LAYER ======================
+class $modify(MyMenuLayer, MenuLayer) {
     bool init() {
         if (!MenuLayer::init()) return false;
 
@@ -173,13 +173,14 @@ class $modify(PlayerObject) {
 };
 
 class $modify(PlayLayer) {
-    void destroyPlayer(PlayerObject* player, GJGameObject* object) {
+    void destroyPlayer(PlayerObject* player, GameObject* object) {
         if (g_noclip) {
             g_noclipDeaths++;
             return;
         }
+        // Simple orb check (object IDs for orbs are around 36-39)
         if (g_noOrbDeath && object && object->m_objectID >= 36 && object->m_objectID <= 39) {
-            return; // orbs
+            return;
         }
         PlayLayer::destroyPlayer(player, object);
     }
@@ -188,14 +189,41 @@ class $modify(PlayLayer) {
         g_noclipDeaths = 0;
         PlayLayer::resetLevel();
     }
+
+    // Cheat Indicator (red circle when cheats are on)
+    void update(float dt) {
+        PlayLayer::update(dt);
+
+        static CCSprite* indicator = nullptr;
+        if (g_cheatIndicator && (g_noclip || g_noOrbDeath)) {
+            if (!indicator) {
+                indicator = CCSprite::createWithSpriteFrameName("player_ball_01_001.png");
+                indicator->setColor({255, 0, 0});
+                indicator->setScale(0.4f);
+                indicator->setPosition({30, CCDirector::get()->getWinSize().height - 30});
+                this->addChild(indicator, 999);
+            }
+            indicator->setVisible(true);
+        } else if (indicator) {
+            indicator->setVisible(false);
+        }
+    }
 };
 
-// ====================== LABELS ======================
-class $modify(PlayLayer) {
-    bool init(GJGameLevel* level, bool p1, bool p2) {
-        if (!PlayLayer::init(level, p1, p2)) return false;
+// ====================== AUTO SONG DOWNLOAD + COPY LEVEL ======================
+class $modify(LevelInfoLayer) {
+    bool init(GJGameLevel* level, bool challenge) {
+        if (!LevelInfoLayer::init(level, challenge)) return false;
 
-        // You can add real labels here later
+        if (g_autoSongDownload && level) {
+            // This is a simple attempt - real auto download needs more work
+            // GameManager::get()->downloadSong(...) etc.
+        }
+
+        if (g_copyLevel) {
+            // Placeholder - real copy level needs more code
+        }
+
         return true;
     }
 };
